@@ -1,0 +1,198 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom styles for Piano Coach */
+@layer base {
+  body {
+    @apply bg-slate-900 text-white;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* Make the app feel native */
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-slate-800;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-600 rounded;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-500;
+  }
+}
+
+@layer components {
+  /* Touch-friendly button base */
+  .btn {
+    @apply px-6 py-3 rounded-lg font-medium transition-all duration-200
+           focus:outline-none focus:ring-4 focus:ring-opacity-50
+           active:scale-95 select-none min-h-[48px];
+  }
+
+  .btn-primary {
+    @apply btn bg-blue-600 hover:bg-blue-700 text-white
+           focus:ring-blue-500;
+  }
+
+  .btn-secondary {
+    @apply btn bg-slate-700 hover:bg-slate-600 text-white
+           focus:ring-slate-500;
+  }
+
+  .btn-success {
+    @apply btn bg-green-600 hover:bg-green-700 text-white
+           focus:ring-green-500;
+  }
+
+  /* Card component */
+  .card {
+    @apply bg-slate-800 rounded-xl p-6 shadow-xl;
+  }
+
+  /* Circle of Fifths specific styles */
+  .circle-key {
+    @apply cursor-pointer transition-all duration-300;
+  }
+
+  .circle-key:hover {
+    @apply scale-110;
+  }
+
+  .circle-key.selected {
+    @apply ring-4 ring-blue-500 ring-opacity-50;
+  }
+
+  /* Sheet music container */
+  .sheet-music {
+    @apply bg-white rounded-lg p-8 shadow-inner;
+  }
+
+  /* Touch-friendly input fields */
+  .input-field {
+    @apply bg-slate-700 border border-slate-600 rounded-lg px-4 py-3
+           focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500
+           text-white placeholder-slate-400 min-h-[48px];
+  }
+
+  /* Radio and checkbox styling */
+  .radio-group {
+    @apply flex gap-4 flex-wrap;
+  }
+
+  .radio-option {
+    @apply flex items-center gap-2 px-4 py-2 rounded-lg
+           bg-slate-700 cursor-pointer transition-all
+           hover:bg-slate-600 min-h-[48px];
+  }
+
+  .radio-option.selected {
+    @apply bg-blue-600 text-white;
+  }
+
+  /* Navigation tabs */
+  .nav-tab {
+    @apply px-6 py-3 text-slate-400 border-b-2 border-transparent
+           transition-all cursor-pointer hover:text-white
+           min-h-[48px] flex items-center;
+  }
+
+  .nav-tab.active {
+    @apply text-white border-blue-500;
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    @apply bg-slate-700 rounded-full h-3 overflow-hidden;
+  }
+
+  .progress-fill {
+    @apply bg-gradient-to-r from-blue-500 to-blue-600 h-full
+           transition-all duration-500 ease-out;
+  }
+
+  /* Stat card */
+  .stat-card {
+    @apply bg-slate-700 rounded-lg p-4 text-center;
+  }
+
+  .stat-value {
+    @apply text-3xl font-bold text-blue-400;
+  }
+
+  .stat-label {
+    @apply text-sm text-slate-400 mt-1;
+  }
+}
+
+/* Animation utilities */
+@layer utilities {
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  @keyframes pulse-soft {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.7;
+    }
+  }
+
+  .animate-pulse-soft {
+    animation: pulse-soft 2s ease-in-out infinite;
+  }
+
+  /* Touch feedback */
+  .touch-feedback {
+    @apply transition-transform active:scale-95;
+  }
+}
+
+/* VexFlow specific overrides */
+.vexflow-container svg {
+  @apply w-full h-auto;
+}
+
+/* MIDI indicator styles */
+.midi-indicator {
+  @apply w-3 h-3 rounded-full;
+}
+
+.midi-indicator.connected {
+  @apply bg-green-500 animate-pulse;
+}
+
+.midi-indicator.disconnected {
+  @apply bg-red-500;
+}
+
+.midi-indicator.activity {
+  @apply bg-yellow-500 animate-ping;
+}
