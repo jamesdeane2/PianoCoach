@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu } from 'electron';
 import { join } from 'path';
-import { Database } from './database';
+import { PianoDatabase } from './database';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 try {
@@ -12,7 +12,7 @@ try {
 }
 
 let mainWindow: BrowserWindow | null = null;
-let database: Database | null = null;
+let database: PianoDatabase | null = null;
 
 function createWindow() {
   // Create the browser window.
@@ -47,10 +47,10 @@ function createWindow() {
 }
 
 // This method will be called when Electron has finished initialization
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Initialize database
-  database = new Database();
-  database.initialize();
+  database = new PianoDatabase();
+  await database.initialize();
 
   createWindow();
 

@@ -3,13 +3,24 @@
 # Kill any existing electron processes
 pkill -f electron || true
 
-# Build the app
+# Check if node_modules exists, if not install dependencies
+if [ ! -d "node_modules" ]; then
+    echo "Installing dependencies..."
+    npm install
+fi
+
+# Build the app (skip TypeScript checking for now)
 echo "Building application..."
-npx vite build
+npm run build:web
+
+if [ $? -ne 0 ]; then
+    echo "Build failed!"
+    exit 1
+fi
 
 # Run electron
 echo "Starting Piano Coach..."
-npx electron . &
+npm run electron &
 
 # Store the PID
 ELECTRON_PID=$!
