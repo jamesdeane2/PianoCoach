@@ -57,11 +57,13 @@ import SettingsView from './views/SettingsView.vue';
 import { useMidi } from './composables/useMidi';
 import { useSession } from './composables/useSession';
 import { useUser } from './composables/useUser';
+import { useNavigation } from './composables/useNavigation';
 
 // Composables
 const { midiConnected, initializeMidi } = useMidi();
 const { sessionTime, startSession, endSession } = useSession();
 const { practiceStreak, loadUser } = useUser();
+const { activeTab } = useNavigation();
 
 // Navigation
 const tabs = [
@@ -70,8 +72,6 @@ const tabs = [
   { id: 'progress', label: 'Progress' },
   { id: 'settings', label: 'Settings' }
 ];
-
-const activeTab = ref('circle');
 const statusMessage = ref('Ready to practice');
 
 // Dynamic component loading

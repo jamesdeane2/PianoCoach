@@ -3,8 +3,12 @@ import { join } from 'path';
 import { Database } from './database';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
-if (require('electron-squirrel-startup')) {
-  app.quit();
+try {
+  if (require('electron-squirrel-startup')) {
+    app.quit();
+  }
+} catch (e) {
+  // Not on Windows, ignore
 }
 
 let mainWindow: BrowserWindow | null = null;

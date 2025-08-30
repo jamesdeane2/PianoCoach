@@ -142,14 +142,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, computed } from 'vue';
 import { useUser } from '../composables/useUser';
 import { useScales } from '../composables/useScales';
+import { useNavigation } from '../composables/useNavigation';
 import type { CircleOfFifthsKey } from '@shared/types';
 
 const { getScaleMastery } = useUser();
 const { selectScale, getScalePracticeCount } = useScales();
+const { navigateTo } = useNavigation();
 
 // Circle dimensions
 const svgSize = 600;
@@ -241,9 +242,8 @@ const selectKey = (key: CircleOfFifthsKey) => {
 const startPractice = () => {
   if (!selectedKey.value) return;
   
-  // Navigate to practice view
-  // For now, just log
-  console.log('Starting practice for:', selectedKey.value.name);
+  // Navigate to practice view with selected scale
+  navigateTo('practice');
 };
 </script>
 

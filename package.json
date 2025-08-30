@@ -15,7 +15,12 @@
     "type": "git",
     "url": "git+https://github.com/jamesdeane2/PianoCoach.git"
   },
-  "keywords": ["piano", "music", "education", "scales"],
+  "keywords": [
+    "piano",
+    "music",
+    "education",
+    "scales"
+  ],
   "author": "James Deane",
   "license": "MIT",
   "devDependencies": {
@@ -35,6 +40,7 @@
     "@tailwindcss/forms": "^0.5.7",
     "autoprefixer": "^10.4.16",
     "better-sqlite3": "^9.2.2",
+    "electron-squirrel-startup": "^1.0.1",
     "postcss": "^8.4.32",
     "tailwindcss": "^3.4.0",
     "vexflow": "^4.2.5",
