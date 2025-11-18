@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Analytics
   analytics: {
     getRecentSessions: (userId: number, limit?: number) => ipcRenderer.invoke('analytics:getRecentSessions', userId, limit),
-    getTroubleSpots: (userId: number) => ipcRenderer.invoke('analytics:getTroubleSpots', userId)
+    getTroubleSpots: (userId: number) => ipcRenderer.invoke('analytics:getTroubleSpots', userId),
+    getMasteryScore: (userId: number, scaleId: number) => ipcRenderer.invoke('analytics:getMasteryScore', userId, scaleId)
   }
 });

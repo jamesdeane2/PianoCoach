@@ -61,7 +61,7 @@ import { useNavigation } from './composables/useNavigation';
 
 // Composables
 const { midiConnected, initializeMidi } = useMidi();
-const { sessionTime, startSession, endSession } = useSession();
+const { sessionTime, endSession } = useSession();
 const { practiceStreak, loadUser } = useUser();
 const { activeTab } = useNavigation();
 

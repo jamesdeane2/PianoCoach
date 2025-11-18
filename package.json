@@ -38,7 +38,6 @@
     "vue-tsc": "^2.0.0"
   },
   "dependencies": {
-    "@rollup/rollup-win32-x64-msvc": "^4.49.0",
     "@tailwindcss/forms": "^0.5.7",
     "autoprefixer": "^10.4.16",
     "electron-squirrel-startup": "^1.0.1",

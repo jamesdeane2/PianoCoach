@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import type { Scale } from '@shared/types';
 
 export function useScales() {

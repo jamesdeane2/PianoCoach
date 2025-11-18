@@ -149,7 +149,7 @@ import { useNavigation } from '../composables/useNavigation';
 import type { CircleOfFifthsKey } from '@shared/types';
 
 const { getScaleMastery } = useUser();
-const { selectScale, getScalePracticeCount } = useScales();
+const { selectScale, getScalePracticeCount, scales } = useScales();
 const { navigateTo } = useNavigation();
 
 // Circle dimensions
@@ -227,9 +227,14 @@ const getKeyColor = (key: CircleOfFifthsKey): string => {
 };
 
 const getKeyMastery = (key: CircleOfFifthsKey): number => {
-  // This would get the actual mastery from the database
-  // For now, return a mock value
-  return Math.random();
+  // Find the matching scale in the database
+  const scale = scales.value.find(s =>
+    s.key_signature === key.name &&
+    (key.isMinor ? s.scale_type.includes('minor') : s.scale_type === 'major')
+  );
+
+  if (!scale) return 0;
+  return getScaleMastery(scale.id);
 };
 
 const selectKey = (key: CircleOfFifthsKey) => {

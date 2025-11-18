@@ -22,10 +22,15 @@ export class PianoDatabase {
 
   async initialize() {
     try {
-      // Initialize sql.js
+      // Initialize sql.js - try multiple paths for the wasm file
       this.SQL = await initSqlJs({
         locateFile: (file: string) => {
-          // Point to the wasm file in node_modules
+          // Try production path first
+          const prodPath = join(process.resourcesPath || '', 'node_modules/sql.js/dist/', file);
+          if (existsSync(prodPath)) {
+            return prodPath;
+          }
+          // Fall back to dev path
           return join(__dirname, '../../node_modules/sql.js/dist/', file);
         }
       });
@@ -34,43 +39,71 @@ export class PianoDatabase {
       if (existsSync(this.dbPath)) {
         const buffer = readFileSync(this.dbPath);
         this.db = new this.SQL.Database(buffer);
+        console.log('Loaded existing database at:', this.dbPath);
       } else {
+        console.log('Creating new database...');
         this.db = new this.SQL.Database();
-        
-        // Load and execute schema
-        const schemaPath = join(__dirname, '../../db/schema.sql');
-        if (existsSync(schemaPath)) {
-          const schema = readFileSync(schemaPath, 'utf-8');
+
+        // Try to load schema from file
+        let schema = '';
+        let seed = '';
+
+        // Try multiple paths for schema
+        const schemaPaths = [
+          join(__dirname, '../../db/schema.sql'),
+          join(process.resourcesPath || '', 'db/schema.sql'),
+          join(__dirname, '../../../db/schema.sql')
+        ];
+
+        for (const schemaPath of schemaPaths) {
+          if (existsSync(schemaPath)) {
+            schema = readFileSync(schemaPath, 'utf-8');
+            console.log('Loaded schema from:', schemaPath);
+            break;
+          }
+        }
+
+        if (schema) {
           this.db.exec(schema);
+        } else {
+          console.warn('Schema file not found, database may not be fully initialized');
         }
-        
-        // Load seed data
-        const seedPath = join(__dirname, '../../db/seed.sql');
-        if (existsSync(seedPath)) {
-          const seed = readFileSync(seedPath, 'utf-8');
+
+        // Try to load seed data
+        const seedPaths = [
+          join(__dirname, '../../db/seed.sql'),
+          join(process.resourcesPath || '', 'db/seed.sql'),
+          join(__dirname, '../../../db/seed.sql')
+        ];
+
+        for (const seedPath of seedPaths) {
+          if (existsSync(seedPath)) {
+            seed = readFileSync(seedPath, 'utf-8');
+            console.log('Loaded seed data from:', seedPath);
+            break;
+          }
+        }
+
+        if (seed) {
           this.db.exec(seed);
+        } else {
+          console.warn('Seed file not found, database will have no initial data');
         }
-        
+
         // Save the database
         this.save();
       }
-      
+
       console.log('Database initialized successfully at:', this.dbPath);
     } catch (error) {
       console.error('Failed to initialize database:', error);
       // Create a simple in-memory database as fallback
-      this.SQL = await initSqlJs();
-      this.db = new this.SQL.Database();
-      
-      // Try to load schema at least
       try {
-        const schemaPath = join(__dirname, '../../db/schema.sql');
-        if (existsSync(schemaPath)) {
-          const schema = readFileSync(schemaPath, 'utf-8');
-          this.db.exec(schema);
-        }
-      } catch (schemaError) {
-        console.error('Failed to load schema:', schemaError);
+        this.SQL = await initSqlJs();
+        this.db = new this.SQL.Database();
+        console.log('Fallback to in-memory database');
+      } catch (fallbackError) {
+        console.error('Failed to create fallback database:', fallbackError);
       }
     }
   }
@@ -85,31 +118,6 @@ export class PianoDatabase {
     }
   }
 
-  private isNewDatabase(): boolean {
-    if (!this.db) return false;
-    try {
-      const result = this.db.exec('SELECT COUNT(*) as count FROM scales');
-      return result.length === 0 || result[0].values[0][0] === 0;
-    } catch {
-      return true;
-    }
-  }
-
-  // Convert sql.js result format to better-sqlite3 format
-  private formatResults(result: any): any[] {
-    if (!result || result.length === 0) return [];
-    
-    const columns = result[0].columns;
-    const values = result[0].values;
-    
-    return values.map((row: any[]) => {
-      const obj: any = {};
-      columns.forEach((col: string, index: number) => {
-        obj[col] = row[index];
-      });
-      return obj;
-    });
-  }
 
   // Generic query methods
   query(sql: string, params?: any[]): any[] {
@@ -289,36 +297,99 @@ export class PianoDatabase {
 
   updateProgress(userId: number, scaleId: number, data: any): void {
     if (!this.db) throw new Error('Database not initialized');
-    
-    // Upsert progress record
+
+    // Upsert progress record first
     this.run(`
       INSERT INTO progress (
         user_id, scale_id, first_attempted, last_practiced,
         total_attempts, total_practice_time_seconds,
         best_accuracy, best_tempo, current_mastery_score
-      ) VALUES (?, ?, date('now'), date('now'), 1, ?, ?, ?, ?)
+      ) VALUES (?, ?, date('now'), date('now'), 1, ?, ?, ?, 0)
       ON CONFLICT(user_id, scale_id) DO UPDATE SET
         last_practiced = date('now'),
         total_attempts = total_attempts + 1,
         total_practice_time_seconds = total_practice_time_seconds + excluded.total_practice_time_seconds,
         best_accuracy = MAX(best_accuracy, excluded.best_accuracy),
-        best_tempo = MAX(best_tempo, excluded.best_tempo),
-        current_mastery_score = excluded.current_mastery_score`,
+        best_tempo = MAX(best_tempo, excluded.best_tempo)`,
       [
         userId, scaleId,
         data.practiceTime || 0,
         data.accuracy || 0,
-        data.tempo || 0,
-        data.masteryScore || 0
+        data.tempo || 0
       ]
     );
+
+    // Calculate and update mastery score
+    const masteryScore = this.calculateMasteryScore(userId, scaleId);
+    this.run(`
+      UPDATE progress
+      SET current_mastery_score = ?
+      WHERE user_id = ? AND scale_id = ?`,
+      [masteryScore, userId, scaleId]
+    );
+  }
+
+  // Calculate mastery score for a scale
+  calculateMasteryScore(userId: number, scaleId: number): number {
+    if (!this.db) throw new Error('Database not initialized');
+
+    // Get recent sessions for this scale (last 10)
+    const recentSessions = this.query(`
+      SELECT accuracy, tempo_bpm, started_at
+      FROM sessions
+      WHERE user_id = ? AND scale_id = ?
+      ORDER BY started_at DESC
+      LIMIT 10`,
+      [userId, scaleId]
+    );
+
+    if (recentSessions.length === 0) return 0;
+
+    // Get progress data
+    const progress = this.get(`
+      SELECT total_attempts, best_accuracy, best_tempo,
+             julianday('now') - julianday(last_practiced) as days_since
+      FROM progress
+      WHERE user_id = ? AND scale_id = ?`,
+      [userId, scaleId]
+    );
+
+    if (!progress) return 0;
+
+    // Calculate components of mastery score
+
+    // 1. Accuracy component (40% weight) - average of recent sessions
+    const avgAccuracy = recentSessions.reduce((sum: number, s: any) =>
+      sum + (s.accuracy || 0), 0) / recentSessions.length;
+    const accuracyScore = avgAccuracy;
+
+    // 2. Consistency component (30% weight) - based on number of attempts
+    const consistencyScore = Math.min(progress.total_attempts / 20, 1.0);
+
+    // 3. Tempo component (20% weight) - reaching target tempo (120 BPM for intermediate)
+    const targetTempo = 120;
+    const tempoScore = Math.min((progress.best_tempo || 0) / targetTempo, 1.0);
+
+    // 4. Recency component (10% weight) - decay if not practiced recently
+    const daysSince = progress.days_since || 0;
+    const recencyScore = Math.max(1.0 - (daysSince / 30), 0);
+
+    // Calculate weighted average
+    const masteryScore = (
+      accuracyScore * 0.4 +
+      consistencyScore * 0.3 +
+      tempoScore * 0.2 +
+      recencyScore * 0.1
+    );
+
+    return Math.max(0, Math.min(1, masteryScore));
   }
 
   // Analytics
   getRecentSessions(userId: number, limit: number = 10): any[] {
     if (!this.db) throw new Error('Database not initialized');
     return this.query(`
-      SELECT 
+      SELECT
         s.*,
         sc.key_signature,
         sc.scale_type,

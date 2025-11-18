@@ -12,9 +12,9 @@
         <div class="flex gap-4">
           <button
             @click="toggleMetronome"
-            :class="['btn-secondary', { 'bg-blue-600': useMetronome }]"
+            :class="['btn-secondary', { 'bg-blue-600': metronome.isPlaying.value }]"
           >
-            🎵 {{ tempoBpm }} BPM
+            {{ metronome.isPlaying.value ? '🔊' : '🔇' }} {{ tempoBpm }} BPM
           </button>
           
           <button
@@ -38,6 +38,25 @@
     <!-- Sheet Music Display -->
     <div class="flex-1 bg-white rounded-lg p-8 overflow-auto">
       <div id="sheet-music" ref="sheetMusicContainer"></div>
+
+      <!-- Visual Piano Keyboard -->
+      <div class="mt-8 flex justify-center">
+        <div class="inline-flex gap-0.5 relative">
+          <div
+            v-for="noteNum in visibleKeys"
+            :key="noteNum"
+            :class="[
+              'piano-key',
+              isBlackKey(noteNum) ? 'black-key' : 'white-key',
+              { 'active': activeKeys.has(noteNum) },
+              { 'correct': isExpectedNote(noteNum) && activeKeys.has(noteNum) },
+              { 'incorrect': !isExpectedNote(noteNum) && activeKeys.has(noteNum) }
+            ]"
+            :title="getNoteDisplay(noteNum)"
+          >
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Real-time Feedback -->
@@ -153,20 +172,21 @@ import { useSession } from '../composables/useSession';
 import { useScales } from '../composables/useScales';
 import { useMidi } from '../composables/useMidi';
 import { useUser } from '../composables/useUser';
+import { useMetronome } from '../composables/useMetronome';
 import type { Scale } from '@shared/types';
 
-const { 
-  startSession, 
-  endSession, 
-  addNoteEvent, 
+const {
+  startSession,
+  endSession,
+  addNoteEvent,
   sessionTime,
-  isSessionActive,
-  calculateAccuracy 
+  isSessionActive
 } = useSession();
 
 const { selectedScale, getScaleNotes } = useScales();
 const { onNoteOn, onNoteOff } = useMidi();
 const { currentUser, updateProgress } = useUser();
+const metronome = useMetronome();
 
 // Sheet music container
 const sheetMusicContainer = ref<HTMLDivElement | null>(null);
@@ -179,8 +199,12 @@ const direction = ref<'ascending' | 'descending' | 'both'>('ascending');
 const octaves = ref(1);
 const startingOctave = ref(4);
 const tempoBpm = ref(80);
-const useMetronome = ref(false);
 const showSettings = ref(false);
+
+// Sync metronome tempo with tempoBpm
+watch(tempoBpm, (newTempo) => {
+  metronome.setTempo(newTempo);
+});
 
 // Practice state
 const notesPlayed = ref(0);
@@ -189,6 +213,18 @@ const currentPosition = ref(0);
 const expectedNotes = ref<number[]>([]);
 const currentNoteDisplay = ref('--');
 const lastPlayedNote = ref<number | null>(null);
+const activeKeys = ref<Set<number>>(new Set());
+
+// Visual keyboard
+const visibleKeys = computed(() => {
+  // Show 2 octaves starting from C4 (MIDI note 60)
+  const startNote = 60;
+  const keys = [];
+  for (let i = 0; i < 25; i++) { // 2 octaves = 24 notes + 1
+    keys.push(startNote + i);
+  }
+  return keys;
+});
 
 // Cleanup functions
 const cleanupMidi = ref<(() => void)[]>([]);
@@ -331,16 +367,14 @@ const midiToVexNote = (midiNote: number, clef: string): string => {
 
 // Get accidental for note
 const getAccidental = (midiNote: number, scale: Scale): string | null => {
-  const noteInScale = scale.notes.includes(midiNote % 12);
-  const isSharp = scale.num_sharps > 0;
   const isFlat = scale.num_sharps < 0;
-  
+
   // This is simplified - you'd need more complex logic for proper accidentals
   const noteClass = midiNote % 12;
   if ([1, 3, 6, 8, 10].includes(noteClass)) {
     return isFlat ? 'b' : '#';
   }
-  
+
   return null;
 };
 
@@ -368,6 +402,19 @@ const getNoteDisplay = (midiNote: number): string => {
   return `${noteName}${octave}`;
 };
 
+// Piano key helpers
+const isBlackKey = (midiNote: number): boolean => {
+  const noteClass = midiNote % 12;
+  return [1, 3, 6, 8, 10].includes(noteClass); // C#, D#, F#, G#, A#
+};
+
+const isExpectedNote = (midiNote: number): boolean => {
+  if (!isSessionActive.value || currentPosition.value >= expectedNotes.value.length) {
+    return false;
+  }
+  return expectedNotes.value[currentPosition.value] === midiNote;
+};
+
 // Start practice session
 const startPractice = async () => {
   if (!selectedScale.value || !currentUser.value) return;
@@ -389,7 +436,7 @@ const startPractice = async () => {
     octaves: octaves.value,
     startingOctave: startingOctave.value,
     mode: 'practice',
-    usedMetronome: useMetronome.value,
+    usedMetronome: metronome.isPlaying.value,
     showedNotes: true,
     showedFingering: false
   });
@@ -429,26 +476,29 @@ const handleNoteOn = async (data: { note: number; velocity: number }) => {
   const { note, velocity } = data;
   lastPlayedNote.value = note;
   currentNoteDisplay.value = getNoteDisplay(note);
-  
+
+  // Visual feedback - add to active keys
+  activeKeys.value.add(note);
+
   // Check if it's the expected note
   const expectedNote = expectedNotes.value[currentPosition.value];
   const isCorrect = note === expectedNote;
-  
+
   notesPlayed.value++;
   if (isCorrect) {
     notesCorrect.value++;
     currentPosition.value++;
-    
+
     // Redraw scale with new position
     drawScale();
-    
+
     // Check if scale complete
     if (currentPosition.value >= expectedNotes.value.length) {
       // Scale complete - could auto-stop or loop
       currentPosition.value = 0;
     }
   }
-  
+
   // Record note event
   await addNoteEvent({
     eventType: 'note_on',
@@ -462,7 +512,10 @@ const handleNoteOn = async (data: { note: number; velocity: number }) => {
 // Handle MIDI note off
 const handleNoteOff = async (data: { note: number; velocity: number }) => {
   const { note, velocity } = data;
-  
+
+  // Visual feedback - remove from active keys
+  activeKeys.value.delete(note);
+
   // Record note off event
   await addNoteEvent({
     eventType: 'note_off',
@@ -473,8 +526,7 @@ const handleNoteOff = async (data: { note: number; velocity: number }) => {
 
 // Toggle metronome
 const toggleMetronome = () => {
-  useMetronome.value = !useMetronome.value;
-  // TODO: Implement actual metronome
+  metronome.toggle();
 };
 
 // Apply settings
@@ -516,5 +568,54 @@ const { sessionElapsed } = useSession();
 #sheet-music :deep(svg) {
   max-width: 100%;
   height: auto;
+}
+
+/* Piano Keyboard Styles */
+.piano-key {
+  transition: all 0.1s ease;
+  cursor: default;
+  user-select: none;
+}
+
+.white-key {
+  width: 32px;
+  height: 120px;
+  background: white;
+  border: 2px solid #333;
+  border-radius: 0 0 4px 4px;
+}
+
+.black-key {
+  width: 20px;
+  height: 75px;
+  background: #222;
+  border: 2px solid #000;
+  border-radius: 0 0 3px 3px;
+  position: relative;
+  margin: 0 -10px;
+  z-index: 10;
+}
+
+.piano-key.active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.white-key.active {
+  background: #e0e0e0;
+}
+
+.black-key.active {
+  background: #444;
+}
+
+.piano-key.correct {
+  background: #10b981 !important;
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.6) !important;
+}
+
+.piano-key.incorrect {
+  background: #ef4444 !important;
+  box-shadow: 0 0 15px rgba(239, 68, 68, 0.6) !important;
 }
 </style>

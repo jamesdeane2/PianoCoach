@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue';
-import type { Session, NoteEvent } from '@shared/types';
+import type { NoteEvent } from '@shared/types';
 
 export function useSession() {
   const currentSessionId = ref<number | null>(null);
@@ -7,6 +7,7 @@ export function useSession() {
   const sessionElapsed = ref(0);
   const sessionNotes = ref<NoteEvent[]>([]);
   const intervalId = ref<number | null>(null);
+  const autoSaveIntervalId = ref<number | null>(null);
 
   const sessionTime = computed(() => {
     const minutes = Math.floor(sessionElapsed.value / 60);
@@ -46,6 +47,11 @@ export function useSession() {
         }
       }, 1000);
 
+      // Start auto-save every 30 seconds
+      autoSaveIntervalId.value = window.setInterval(() => {
+        autoSaveSession();
+      }, 30000);
+
       console.log('Session started:', sessionId);
       return sessionId;
     } catch (error) {
@@ -64,10 +70,14 @@ export function useSession() {
     if (!currentSessionId.value) return;
 
     try {
-      // Stop timer
+      // Stop timers
       if (intervalId.value) {
         clearInterval(intervalId.value);
         intervalId.value = null;
+      }
+      if (autoSaveIntervalId.value) {
+        clearInterval(autoSaveIntervalId.value);
+        autoSaveIntervalId.value = null;
       }
 
       // Calculate session stats if not provided
@@ -137,6 +147,41 @@ export function useSession() {
     return correct / noteOnEvents.length;
   };
 
+  const autoSaveSession = async (): Promise<void> => {
+    if (!currentSessionId.value) return;
+
+    try {
+      // Auto-save current progress without ending the session
+      const currentAccuracy = calculateAccuracy();
+      const notesPlayedCount = sessionNotes.value.filter(n => n.event_type === 'note_on').length;
+      const notesCorrectCount = sessionNotes.value.filter(n =>
+        n.event_type === 'note_on' && n.expected_note === n.actual_note
+      ).length;
+
+      // Update session progress (this won't end the session, just update it)
+      await window.electronAPI.db.run(`
+        UPDATE sessions
+        SET
+          duration_seconds = ?,
+          accuracy = ?,
+          notes_played = ?,
+          notes_correct = ?
+        WHERE id = ?`,
+        [
+          sessionElapsed.value,
+          currentAccuracy,
+          notesPlayedCount,
+          notesCorrectCount,
+          currentSessionId.value
+        ]
+      );
+
+      console.log('Session auto-saved:', currentSessionId.value);
+    } catch (error) {
+      console.error('Failed to auto-save session:', error);
+    }
+  };
+
   const isSessionActive = computed(() => currentSessionId.value !== null);
 
   return {
@@ -148,6 +193,7 @@ export function useSession() {
     startSession,
     endSession,
     addNoteEvent,
-    calculateAccuracy
+    calculateAccuracy,
+    autoSaveSession
   };
 }

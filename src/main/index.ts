@@ -133,3 +133,8 @@ ipcMain.handle('analytics:getTroubleSpots', async (_, userId: number) => {
   if (!database) throw new Error('Database not initialized');
   return database.getTroubleSpots(userId);
 });
+
+ipcMain.handle('analytics:getMasteryScore', async (_, userId: number, scaleId: number) => {
+  if (!database) throw new Error('Database not initialized');
+  return database.calculateMasteryScore(userId, scaleId);
+});
