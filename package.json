@@ -47,6 +47,9 @@
     "vexflow": "^4.2.5",
     "vue": "^3.3.13"
   },
+  "optionalDependencies": {
+    "@rollup/rollup-win32-x64-msvc": "^4.49.0"
+  },
   "build": {
     "appId": "com.pianocoach.app",
     "productName": "Piano Coach",
@@ -61,7 +64,19 @@
       "category": "public.app-category.education"
     },
     "win": {
-      "target": "nsis"
+      "target": ["nsis", "portable"],
+      "icon": "build/icon.ico",
+      "publisherName": "PianoCoach",
+      "extraResources": [
+        {
+          "from": "db",
+          "to": "db"
+        },
+        {
+          "from": "node_modules/sql.js/dist",
+          "to": "node_modules/sql.js/dist"
+        }
+      ]
     },
     "linux": {
       "target": "AppImage"
