@@ -22,7 +22,7 @@
   "author": "James Deane",
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^25.6.0",
     "@types/sql.js": "^1.4.11",
     "@vitejs/plugin-vue": "^5.0.0",
     "@vue/tsconfig": "^0.7.0",
