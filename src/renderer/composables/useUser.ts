@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import type { User, Progress } from '@shared/types';
 
 export function useUser() {
@@ -35,7 +35,7 @@ export function useUser() {
 
   const createDefaultUser = async (): Promise<void> => {
     try {
-      const result = await window.electronAPI.db.run(
+      await window.electronAPI.db.run(
         `INSERT OR IGNORE INTO users (id, username, skill_level, preferences) 
          VALUES (1, 'default', 'intermediate', '{"theme": "dark"}')`
       );

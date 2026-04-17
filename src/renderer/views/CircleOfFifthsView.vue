@@ -1,12 +1,12 @@
 <template>
   <div class="flex flex-col items-center animate-fade-in">
     <h2 class="text-3xl font-bold mb-8">Select a Key to Practice</h2>
-    
+
     <!-- Circle of Fifths SVG -->
     <div class="relative">
-      <svg 
-        :width="svgSize" 
-        :height="svgSize" 
+      <svg
+        :width="svgSize"
+        :height="svgSize"
         class="drop-shadow-2xl"
         @mouseleave="hoveredKey = null"
       >
@@ -19,7 +19,7 @@
           stroke="#334155"
           stroke-width="2"
         />
-        
+
         <!-- Major keys (outer circle) -->
         <g v-for="key in majorKeys" :key="key.name">
           <circle
@@ -46,7 +46,7 @@
             {{ key.name }}
           </text>
         </g>
-        
+
         <!-- Minor keys (inner circle) -->
         <g v-for="key in minorKeys" :key="key.name">
           <circle
@@ -72,7 +72,7 @@
             {{ key.name }}
           </text>
         </g>
-        
+
         <!-- Center label -->
         <text
           :x="centerX"
@@ -93,7 +93,7 @@
           minor
         </text>
       </svg>
-      
+
       <!-- Tooltip -->
       <transition name="fade">
         <div
@@ -103,7 +103,7 @@
         >
           <div class="font-bold">{{ hoveredKey.name }}</div>
           <div class="text-sm text-slate-300">
-            {{ hoveredKey.sharps > 0 ? `${hoveredKey.sharps} sharp${hoveredKey.sharps > 1 ? 's' : ''}` : 
+            {{ hoveredKey.sharps > 0 ? `${hoveredKey.sharps} sharp${hoveredKey.sharps > 1 ? 's' : ''}` :
                hoveredKey.sharps < 0 ? `${Math.abs(hoveredKey.sharps)} flat${Math.abs(hoveredKey.sharps) > 1 ? 's' : ''}` :
                'No sharps or flats' }}
           </div>
@@ -113,12 +113,12 @@
         </div>
       </transition>
     </div>
-    
+
     <!-- Selected Key Info -->
     <transition name="fade">
       <div v-if="selectedKey" class="card mt-8 w-full max-w-2xl">
         <h3 class="text-xl font-bold mb-4">{{ selectedKey.name }} {{ selectedKey.isMinor ? 'Minor' : 'Major' }}</h3>
-        
+
         <div class="grid grid-cols-2 gap-4 mb-6">
           <div class="stat-card">
             <div class="stat-value">{{ Math.abs(selectedKey.sharps) }}</div>
@@ -129,7 +129,7 @@
             <div class="stat-label">Times Practiced</div>
           </div>
         </div>
-        
+
         <button
           @click="startPractice"
           class="btn-primary w-full text-lg"
@@ -142,13 +142,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { useUser } from '../composables/useUser';
+import { ref, computed, onMounted } from 'vue';
 import { useScales } from '../composables/useScales';
 import { useNavigation } from '../composables/useNavigation';
-import type { CircleOfFifthsKey } from '@shared/types';
+import type { CircleOfFifthsKey, ProgressSummary } from '@shared/types';
 
-const { getScaleMastery } = useUser();
 const { selectScale, getScalePracticeCount } = useScales();
 const { navigateTo } = useNavigation();
 
@@ -164,13 +162,16 @@ const keyRadius = 35;
 const selectedKey = ref<CircleOfFifthsKey | null>(null);
 const hoveredKey = ref<CircleOfFifthsKey | null>(null);
 
+// Part 6: Real progress data from DB
+const masteryMap = ref<Record<string, number>>({});
+
 // Generate major keys positions (clockwise from C at top)
 const majorKeyNames = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 const majorKeySharps = [0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1];
 
 const majorKeys = computed(() => {
   return majorKeyNames.map((name, index) => {
-    const angle = (index * 30 - 90) * Math.PI / 180; // Start at top
+    const angle = (index * 30 - 90) * Math.PI / 180;
     return {
       name,
       position: index,
@@ -188,7 +189,7 @@ const minorKeySharps = [0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1];
 
 const minorKeys = computed(() => {
   return minorKeyNames.map((name, index) => {
-    const angle = (index * 30 - 90) * Math.PI / 180; // Start at top
+    const angle = (index * 30 - 90) * Math.PI / 180;
     return {
       name,
       position: index,
@@ -203,7 +204,6 @@ const minorKeys = computed(() => {
 // Tooltip positioning
 const tooltipStyle = computed(() => {
   if (!hoveredKey.value) return {};
-  
   return {
     left: `${hoveredKey.value.x}px`,
     top: `${hoveredKey.value.y - 80}px`,
@@ -211,40 +211,49 @@ const tooltipStyle = computed(() => {
   };
 });
 
-// Get color based on mastery/practice
+// Get color based on real mastery data
 const getKeyColor = (key: CircleOfFifthsKey): string => {
   const mastery = getKeyMastery(key);
-  
   if (mastery === 0) {
     return '#475569'; // slate-600 - not practiced
   } else if (mastery < 0.3) {
-    return '#dc2626'; // red-600 - needs work
+    return '#dc2626'; // red-600
   } else if (mastery < 0.7) {
-    return '#f59e0b'; // amber-500 - improving
+    return '#f59e0b'; // amber-500
   } else {
-    return '#10b981'; // emerald-500 - mastered
+    return '#10b981'; // emerald-500
   }
 };
 
+// Part 6: Real mastery from DB
 const getKeyMastery = (key: CircleOfFifthsKey): number => {
-  // This would get the actual mastery from the database
-  // For now, return a mock value
-  return Math.random();
+  return masteryMap.value[key.name] ?? 0;
 };
 
 const selectKey = (key: CircleOfFifthsKey) => {
   selectedKey.value = key;
-  
-  // Load the scale from database
   selectScale(key.name);
 };
 
 const startPractice = () => {
   if (!selectedKey.value) return;
-  
-  // Navigate to practice view with selected scale
   navigateTo('practice');
 };
+
+// Part 6: Load all progress on mount
+onMounted(async () => {
+  try {
+    const allProgress: ProgressSummary[] = await window.electronAPI.progress.getAll(1);
+    const newMastery: Record<string, number> = {};
+    allProgress.forEach((p) => {
+      // key_signature is e.g. "C", "G", "Am", "Em"
+      newMastery[p.key_signature] = p.current_mastery_score;
+    });
+    masteryMap.value = newMastery;
+  } catch (error) {
+    console.error('Failed to load progress:', error);
+  }
+});
 </script>
 
 <style scoped>

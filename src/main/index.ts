@@ -15,7 +15,6 @@ let mainWindow: BrowserWindow | null = null;
 let database: PianoDatabase | null = null;
 
 function createWindow() {
-  // Create the browser window.
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -24,45 +23,38 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true
     },
-    icon: join(__dirname, '../../public/icon.png'),
     titleBarStyle: 'default',
     backgroundColor: '#1a1a2e'
   });
 
-  // Remove menu bar for cleaner look (can still access with Alt)
   Menu.setApplicationMenu(null);
 
-  // Load the app
-  if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL('http://localhost:5173');
+  // electron-vite sets ELECTRON_RENDERER_URL in dev mode
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(join(__dirname, '../../dist/index.html'));
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
   }
 
-  // Handle window closed
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
-// This method will be called when Electron has finished initialization
 app.whenReady().then(async () => {
-  // Initialize database
   database = new PianoDatabase();
   await database.initialize();
 
   createWindow();
 
   app.on('activate', () => {
-    // On macOS, re-create window when dock icon is clicked
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
     }
   });
 });
 
-// Quit when all windows are closed
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
@@ -121,6 +113,11 @@ ipcMain.handle('progress:get', async (_, userId: number, scaleId: number) => {
 ipcMain.handle('progress:update', async (_, userId: number, scaleId: number, data: any) => {
   if (!database) throw new Error('Database not initialized');
   return database.updateProgress(userId, scaleId, data);
+});
+
+ipcMain.handle('progress:getAll', async (_, userId: number) => {
+  if (!database) throw new Error('Database not initialized');
+  return database.getAllProgress(userId);
 });
 
 // Analytics

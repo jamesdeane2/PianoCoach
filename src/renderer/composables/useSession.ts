@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue';
-import type { Session, NoteEvent } from '@shared/types';
+import type { NoteEvent } from '@shared/types';
 
 export function useSession() {
   const currentSessionId = ref<number | null>(null);

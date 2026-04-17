@@ -9,60 +9,54 @@ export class PianoDatabase {
   private SQL: any = null;
 
   constructor() {
-    // Store database in user data directory
     const userDataPath = app.getPath('userData');
-    
-    // Ensure the directory exists
     if (!existsSync(userDataPath)) {
       mkdirSync(userDataPath, { recursive: true });
     }
-    
     this.dbPath = join(userDataPath, 'pianocoach.db');
   }
 
   async initialize() {
     try {
-      // Initialize sql.js
       this.SQL = await initSqlJs({
         locateFile: (file: string) => {
-          // Point to the wasm file in node_modules
           return join(__dirname, '../../node_modules/sql.js/dist/', file);
         }
       });
 
-      // Load existing database or create new one
       if (existsSync(this.dbPath)) {
         const buffer = readFileSync(this.dbPath);
         this.db = new this.SQL.Database(buffer);
       } else {
         this.db = new this.SQL.Database();
-        
-        // Load and execute schema
+
         const schemaPath = join(__dirname, '../../db/schema.sql');
         if (existsSync(schemaPath)) {
           const schema = readFileSync(schemaPath, 'utf-8');
           this.db.exec(schema);
         }
-        
-        // Load seed data
+
         const seedPath = join(__dirname, '../../db/seed.sql');
         if (existsSync(seedPath)) {
           const seed = readFileSync(seedPath, 'utf-8');
           this.db.exec(seed);
         }
-        
-        // Save the database
+
         this.save();
       }
-      
+
+      // Ensure default user exists
+      this.db.run(
+        `INSERT OR IGNORE INTO users (id, username, skill_level, preferences) VALUES (1, 'default', 'beginner', '{}')`
+      );
+      this.save();
+
       console.log('Database initialized successfully at:', this.dbPath);
     } catch (error) {
       console.error('Failed to initialize database:', error);
-      // Create a simple in-memory database as fallback
       this.SQL = await initSqlJs();
       this.db = new this.SQL.Database();
-      
-      // Try to load schema at least
+
       try {
         const schemaPath = join(__dirname, '../../db/schema.sql');
         if (existsSync(schemaPath)) {
@@ -72,6 +66,13 @@ export class PianoDatabase {
       } catch (schemaError) {
         console.error('Failed to load schema:', schemaError);
       }
+
+      // Ensure default user exists in fallback db too
+      try {
+        this.db.run(
+          `INSERT OR IGNORE INTO users (id, username, skill_level, preferences) VALUES (1, 'default', 'beginner', '{}')`
+        );
+      } catch (_) { /* ignore */ }
     }
   }
 
@@ -85,55 +86,25 @@ export class PianoDatabase {
     }
   }
 
-  private isNewDatabase(): boolean {
-    if (!this.db) return false;
-    try {
-      const result = this.db.exec('SELECT COUNT(*) as count FROM scales');
-      return result.length === 0 || result[0].values[0][0] === 0;
-    } catch {
-      return true;
-    }
-  }
-
-  // Convert sql.js result format to better-sqlite3 format
-  private formatResults(result: any): any[] {
-    if (!result || result.length === 0) return [];
-    
-    const columns = result[0].columns;
-    const values = result[0].values;
-    
-    return values.map((row: any[]) => {
-      const obj: any = {};
-      columns.forEach((col: string, index: number) => {
-        obj[col] = row[index];
-      });
-      return obj;
-    });
-  }
 
   // Generic query methods
   query(sql: string, params?: any[]): any[] {
     if (!this.db) throw new Error('Database not initialized');
-    
     try {
       const stmt = this.db.prepare(sql);
       if (params) {
         stmt.bind(params);
       }
-      
       const results = [];
       while (stmt.step()) {
         results.push(stmt.getAsObject());
       }
       stmt.free();
-      
-      // Save after write operations
-      if (sql.trim().toUpperCase().startsWith('INSERT') || 
-          sql.trim().toUpperCase().startsWith('UPDATE') || 
+      if (sql.trim().toUpperCase().startsWith('INSERT') ||
+          sql.trim().toUpperCase().startsWith('UPDATE') ||
           sql.trim().toUpperCase().startsWith('DELETE')) {
         this.save();
       }
-      
       return results;
     } catch (error) {
       console.error('Query error:', error, sql);
@@ -148,22 +119,18 @@ export class PianoDatabase {
 
   run(sql: string, params?: any[]): any {
     if (!this.db) throw new Error('Database not initialized');
-    
     try {
       const stmt = this.db.prepare(sql);
       if (params) {
         stmt.bind(params);
       }
       stmt.step();
-      
       const result = {
         lastInsertRowid: this.db.exec('SELECT last_insert_rowid()')[0]?.values[0][0] || 0,
         changes: this.db.getRowsModified()
       };
-      
       stmt.free();
       this.save();
-      
       return result;
     } catch (error) {
       console.error('Run error:', error, sql);
@@ -185,7 +152,6 @@ export class PianoDatabase {
     showedFingering: boolean;
   }): number {
     if (!this.db) throw new Error('Database not initialized');
-    
     const result = this.run(`
       INSERT INTO sessions (
         user_id, scale_id, hands, direction, octaves, starting_octave,
@@ -197,7 +163,6 @@ export class PianoDatabase {
         data.usedMetronome ? 1 : 0, data.showedNotes ? 1 : 0, data.showedFingering ? 1 : 0
       ]
     );
-    
     return result.lastInsertRowid as number;
   }
 
@@ -209,10 +174,9 @@ export class PianoDatabase {
     postSessionNote?: string;
   }): void {
     if (!this.db) throw new Error('Database not initialized');
-    
     this.run(`
       UPDATE sessions
-      SET 
+      SET
         ended_at = datetime('now'),
         duration_seconds = (strftime('%s', 'now') - strftime('%s', started_at)),
         accuracy = ?,
@@ -241,7 +205,6 @@ export class PianoDatabase {
     positionInScale?: number;
   }): void {
     if (!this.db) throw new Error('Database not initialized');
-    
     this.run(`
       INSERT INTO note_events (
         session_id, event_type, expected_note, actual_note,
@@ -262,35 +225,35 @@ export class PianoDatabase {
   // Scale operations
   getAllScales(): any[] {
     if (!this.db) throw new Error('Database not initialized');
-    return this.query(`
-      SELECT * FROM scales
-      ORDER BY scale_type, num_sharps
-    `);
+    return this.query(`SELECT * FROM scales ORDER BY scale_type, num_sharps`);
   }
 
   getScalesByKey(keySignature: string): any[] {
     if (!this.db) throw new Error('Database not initialized');
-    return this.query(`
-      SELECT * FROM scales
-      WHERE key_signature = ?`,
-      [keySignature]
-    );
+    return this.query(`SELECT * FROM scales WHERE key_signature = ?`, [keySignature]);
   }
 
   // Progress tracking
   getProgress(userId: number, scaleId: number): any {
     if (!this.db) throw new Error('Database not initialized');
-    return this.get(`
-      SELECT * FROM progress
-      WHERE user_id = ? AND scale_id = ?`,
+    return this.get(
+      `SELECT * FROM progress WHERE user_id = ? AND scale_id = ?`,
       [userId, scaleId]
     );
   }
 
+  getAllProgress(userId: number): any[] {
+    if (!this.db) throw new Error('Database not initialized');
+    return this.query(`
+      SELECT p.current_mastery_score, s.key_signature, s.scale_type
+      FROM progress p
+      JOIN scales s ON p.scale_id = s.id
+      WHERE p.user_id = ?
+    `, [userId]);
+  }
+
   updateProgress(userId: number, scaleId: number, data: any): void {
     if (!this.db) throw new Error('Database not initialized');
-    
-    // Upsert progress record
     this.run(`
       INSERT INTO progress (
         user_id, scale_id, first_attempted, last_practiced,
@@ -318,7 +281,7 @@ export class PianoDatabase {
   getRecentSessions(userId: number, limit: number = 10): any[] {
     if (!this.db) throw new Error('Database not initialized');
     return this.query(`
-      SELECT 
+      SELECT
         s.*,
         sc.key_signature,
         sc.scale_type,
@@ -335,7 +298,7 @@ export class PianoDatabase {
   getTroubleSpots(userId: number): any[] {
     if (!this.db) throw new Error('Database not initialized');
     return this.query(`
-      SELECT 
+      SELECT
         sc.key_signature,
         sc.scale_type,
         ne.position_in_scale,

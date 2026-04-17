@@ -73,6 +73,7 @@ export function useMidi() {
   };
 
   const handleMidiMessage = (event: MIDIMessageEvent) => {
+    if (!event.data) return;
     const [status, note, velocity] = event.data;
     const command = status >> 4;
     const channel = status & 0xf;

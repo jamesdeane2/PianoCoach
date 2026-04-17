@@ -62,6 +62,12 @@ export interface Progress {
   current_mastery_score: number;
 }
 
+export interface ProgressSummary {
+  current_mastery_score: number;
+  key_signature: string;
+  scale_type: string;
+}
+
 export interface User {
   id: number;
   username: string;
@@ -124,6 +130,7 @@ declare global {
       progress: {
         get: (userId: number, scaleId: number) => Promise<Progress>;
         update: (userId: number, scaleId: number, data: any) => Promise<void>;
+        getAll: (userId: number) => Promise<ProgressSummary[]>;
       };
       analytics: {
         getRecentSessions: (userId: number, limit?: number) => Promise<Session[]>;
